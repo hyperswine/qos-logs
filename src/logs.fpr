@@ -1,0 +1,58 @@
+# Intent: Logs, a QOS desktop app: the system log, newest first.
+# Owns: severity filter, pause, periodic refresh and the scrolling view.
+# Contract: init, update and view for the QOS Desktop SDK (`qos/desktop`, `qos/ui`).
+#
+# Needs permission to read /sys/log (qos.toml). N W E H pick the severity
+# (normal, warnings, errors, host), P pauses the refresh, R refreshes now.
+
+D = use "qos/desktop".
+UI = use "qos/ui".
+
+Phase = Type (Loading | Ready | Failed String).
+
+init = ({sev = 0, wanted = 0, rows = Nil, total = "", paused = False, token = 1, busy = True, ticks = 0, phase = Loading,
+         w = 960, h = 530, focused = True, down = False, capture = 0 - 1, wheel = 0, scroll = 0,
+         dragY = 0, dragScroll = 0, dragged = False},
+        [D.Fetch 1 (D.Logs 0)]).
+
+update (D.Resize w h) m = fresh = UI.resize w h m; (UI.seek (rows fresh) fresh.scroll fresh, Nil).
+update (D.Focus active) m = (UI.focus active m, Nil).
+update D.Cancel m = (UI.focus m.focused m, Nil).
+update D.Tick m | not m.focused = (m, Nil).
+update (D.Wheel dy dx) m = (UI.wheel (rows m) dy m, Nil).
+update (D.Pointer x y buttons) m = (UI.pointer (rows m) x y buttons m, Nil).
+update (D.Key k) m | k == D.keyN or k == D.keyW or k == D.keyE or k == D.keyH =
+  fetch {m | wanted = (if k == D.keyN then 0 else if k == D.keyW then 1 else if k == D.keyE then 2 else 3)}.
+update (D.Key k) m | k == D.keyR = fetch m.
+update (D.Key k) m | k == D.keyP = ({m | paused = not m.paused}, Nil).
+update (D.Key k) m = (UI.keys (rows m) k m, Nil).
+update D.Tick m = case m.phase of
+    Ready -> if m.paused then (m, Nil) else if m.ticks >= 9 then fetch m else ({m | ticks = m.ticks + 1}, Nil)
+  | other -> (m, Nil).
+update (D.Arrived token result) m = if token != m.token or not m.busy then (m, Nil) else
+  if m.sev != m.wanted then fetch {m | busy = False} else case result of
+    Ok (D.Lines lines total) -> fresh = {m | rows = lines, total = total, busy = False, phase = Ready};
+      (UI.seek (rows fresh) m.scroll fresh, Nil)
+  | Err why -> ({m | busy = False, phase = Failed why}, Nil)
+  | other -> ({m | busy = False, phase = Failed "invalid logs result"}, Nil).
+update other m = (m, Nil).
+
+view vp m = (UI.page vp "Logs"
+  "{sevPath m.sev}   {m.total}   {UI.count m.rows} lines, newest first   {if m.paused then "PAUSED (P resumes)" else "N W E H severity   P pause"}"
+  (rows m) m, Nil, status m.phase).
+
+# ---- Helpers ----
+
+fetch m = if m.busy then (m, Nil) else
+  same = m.sev == m.wanted;
+  ({m | rows = (if same then m.rows else Nil), scroll = (if same then m.scroll else 0), total = (if same then m.total else ""),
+        sev = m.wanted, token = m.token + 1, busy = True, ticks = 0, phase = Loading},
+   [D.Fetch (m.token + 1) (D.Logs m.wanted)]).
+rows m = UI.wrap m m.rows.
+status Loading = "Loading".
+status Ready = "Ready".
+status (Failed why) = "{why} - R RETRY".
+sevPath 0 = "/logs/normal".
+sevPath 1 = "/logs/warns".
+sevPath 2 = "/logs/errors".
+sevPath other = "/logs/host".
