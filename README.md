@@ -3,7 +3,7 @@
 A QOS desktop app: the system log: the recent lines of each severity, newest last.
 
 It is an ordinary QOS SDK project (see QOS `docs/2026-12-18-REAL-APPS.md`):
-it builds with the installed SDK alone (0.9.0) and imports only the public
+it builds with the installed SDK alone (0.9.5) and imports only the public
 `qos/desktop` and `qos/ui` modules.
 
 Permissions (`qos.toml`): `"/sys/log" = "read"`. A job outside them is refused with a
