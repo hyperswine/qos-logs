@@ -3,7 +3,7 @@ manifest = 2
 [app]
 id = "logs"
 name = "Logs"
-version = "1.0.1"
+version = "1.0.2"
 kind = "desktop"
 
 [build]
@@ -11,7 +11,7 @@ entry = "src/logs.fpr"
 target = "qos-portable"
 
 [sdk]
-version = "0.9.5"
+version = "0.9.8"
 
 [permissions]
 "/sys/log" = "read"
